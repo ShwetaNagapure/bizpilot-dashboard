@@ -72,6 +72,18 @@
   .login h1 { margin: 0 0 4px; font-size: 20px; }
   .err { color: var(--hot); min-height: 1.2em; }
   .hidden { display: none !important; }
+  .small { font-size: 12px; }
+  .sim { position: fixed; right: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.18); z-index: 5; }
+  .sim-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .sim-head .sp { flex: 1; }
+  .sim-body { padding: 12px; display: grid; gap: 8px; }
+  .sim-who { display: flex; gap: 8px; }
+  .sim-who input { flex: 1; min-width: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 12px; text-align: left; }
+  .chips button:hover { border-color: var(--accent); }
+  .sim-send { display: flex; gap: 8px; align-items: flex-end; }
+  .sim-send textarea { flex: 1; min-width: 0; resize: vertical; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 10px; font: inherit; color: inherit; }
 </style>
 </head>
 <body>
@@ -91,6 +103,7 @@
     <select id="biz" aria-label="Business"></select>
     <span class="sp"></span>
     <span id="updated" class="muted"></span>
+    <button id="simOpen" class="btn primary">🧪 Try as customer</button>
     <button id="signout" class="btn">Sign out</button>
   </header>
   <main>
@@ -117,6 +130,28 @@
     </div>
   </main>
 </div>
+
+<aside id="sim" class="sim hidden" aria-label="Customer simulator">
+  <div class="sim-head">
+    <strong>🧪 Try as a customer</strong>
+    <span class="sp"></span>
+    <button id="simClose" class="btn" aria-label="Close simulator">✕</button>
+  </div>
+  <div class="sim-body">
+    <div class="muted small">Messages go to the real AI bot, exactly like WhatsApp. The bot's reply and the lead score appear in the chat.</div>
+    <div class="sim-who">
+      <input id="simName" placeholder="Customer name" value="Demo Customer" aria-label="Customer name">
+      <button id="simNew" class="btn" title="Start a new conversation as a different customer">New customer</button>
+    </div>
+    <div class="muted small" id="simPhone"></div>
+    <div id="simChips" class="chips"></div>
+    <div class="sim-send">
+      <textarea id="simText" rows="2" placeholder="Type a message as the customer…" aria-label="Message"></textarea>
+      <button id="simSend" class="btn primary">Send</button>
+    </div>
+    <div id="simStatus" class="muted small"></div>
+  </div>
+</aside>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
@@ -160,7 +195,7 @@ function showLogin() {
 async function showApp() {
   $('login').classList.add('hidden');
   $('app').classList.remove('hidden');
-  const { data, error } = await sb.from('businesses').select('id, name, industry').order('name');
+  const { data, error } = await sb.from('businesses').select('id, name, industry, slug').order('name');
   if (error) return alert('Could not load businesses: ' + error.message);
   state.businesses = data;
   if (!data.length) {
@@ -285,6 +320,94 @@ $('signin').addEventListener('click', async () => {
 });
 $('password').addEventListener('keydown', e => { if (e.key === 'Enter') $('signin').click(); });
 $('signout').addEventListener('click', async () => { await sb.auth.signOut(); showLogin(); });
+
+// ---------- Customer simulator (demo backup when no phone / WhatsApp is available) ----------
+// Sends a WhatsApp-shaped webhook to the real n8n bot. Message ids start with "test_", so the bot
+// runs the full pipeline (AI reply, scoring, hand-off, saving) but does not send anything to WhatsApp.
+const BOT_WEBHOOK = 'https://bizpilot-n8n.onrender.com/webhook/whatsapp';
+const SIM_SCRIPTS = {
+  clinic: [
+    'Hi, how much is a dental check-up?',
+    'I have tooth pain since 2 days 😣',
+    'Do you do teeth whitening?',
+    "I'm Amit, first visit. Can I come tomorrow at 5 pm?",
+    'Can I talk to the doctor directly?'
+  ],
+  interiors: [
+    'Hi, I need interiors for my new flat',
+    "It's a 2BHK in Baner, full home",
+    'Budget is around 6 lakh',
+    "Possession is next month, I want to start ASAP. I'm Neha",
+    'Do you also do modular kitchens?'
+  ]
+};
+const sim = { waId: null, busy: false };
+
+function simNewCustomer() {
+  sim.waId = '9199' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  $('simPhone').textContent = 'Chatting as +' + sim.waId + ' (simulated number)';
+  $('simStatus').textContent = '';
+}
+
+function simRenderChips() {
+  const biz = state.businesses.find(b => b.id === state.bizId);
+  const lines = SIM_SCRIPTS[biz?.industry] || SIM_SCRIPTS.clinic;
+  $('simChips').innerHTML = lines.map(t => `<button type="button" data-text="${esc(t)}">${esc(t)}</button>`).join('');
+}
+
+async function simSend(text) {
+  text = text.trim();
+  if (!text || sim.busy) return;
+  const biz = state.businesses.find(b => b.id === state.bizId);
+  if (!biz) return;
+  sim.busy = true; $('simSend').disabled = true;
+  $('simStatus').textContent = 'Sending…';
+  const now = Date.now();
+  const payload = { object: 'whatsapp_business_account', entry: [{ id: 'SIMULATOR', changes: [{ field: 'messages', value: {
+    messaging_product: 'whatsapp',
+    metadata: { display_phone_number: 'simulator', phone_number_id: 'SIM:' + biz.slug },
+    contacts: [{ profile: { name: $('simName').value.trim() || 'Demo Customer' }, wa_id: sim.waId }],
+    messages: [{ from: sim.waId, id: 'test_sim_' + now, timestamp: String(Math.floor(now / 1000)), type: 'text', text: { body: text } }]
+  } }] }] };
+  try {
+    const r = await fetch(BOT_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error('bot returned HTTP ' + r.status);
+    $('simText').value = '';
+    $('simStatus').textContent = '🤖 Bot is thinking…';
+    // Poll faster for ~45 s until the bot's reply for this customer is saved.
+    for (let i = 0; i < 22; i++) {
+      await new Promise(res => setTimeout(res, 2000));
+      await refresh();
+      const lead = state.leads.find(l => l.wa_id === sim.waId);
+      if (lead && state.selected !== lead.id) { state.selected = lead.id; renderLeads(); await renderDetail(lead.id); }
+      if (lead) {
+        const { data: last } = await sb.from('messages').select('direction, created_at').eq('lead_id', lead.id)
+          .order('created_at', { ascending: false }).limit(1);
+        if (last?.[0]?.direction === 'out' && new Date(last[0].created_at).getTime() >= now - 2000) {
+          $('simStatus').textContent = '✅ Bot replied · score: ' + lead.score.toUpperCase() + (lead.bot_paused ? ' · handed to a human' : '');
+          return;
+        }
+        if (lead.bot_paused && i > 3) {
+          $('simStatus').textContent = '🙋 This chat is with a human, so the bot stays silent. Click "▶ Resume bot" or "New customer".';
+          return;
+        }
+      }
+    }
+    $('simStatus').textContent = 'No reply yet. The free server may be waking up; try again in a minute.';
+  } catch (e) {
+    $('simStatus').textContent = '⚠️ Could not reach the bot: ' + e.message + '. Open bizpilot-n8n.onrender.com once to wake it, then retry.';
+  } finally {
+    sim.busy = false; $('simSend').disabled = false;
+  }
+}
+
+$('simOpen').addEventListener('click', () => { if (!sim.waId) simNewCustomer(); simRenderChips(); $('sim').classList.remove('hidden'); $('simText').focus(); });
+$('simClose').addEventListener('click', () => $('sim').classList.add('hidden'));
+$('simNew').addEventListener('click', () => { simNewCustomer(); state.selected = null; renderLeads(); $('detail').innerHTML = '<div class="empty">New customer, send a first message.</div>'; });
+$('simChips').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.text; if (t) simSend(t); });
+$('simSend').addEventListener('click', () => simSend($('simText').value));
+$('simText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); simSend($('simText').value); } });
+$('biz').addEventListener('change', () => { simRenderChips(); simNewCustomer(); });
 
 boot().catch(err => {
   showLogin();
