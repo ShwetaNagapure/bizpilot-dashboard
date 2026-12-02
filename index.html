@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BizPilot Leads</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #14171c; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #128c7e; --accent-ink: #ffffff;
+    --hot: #dc2626; --hot-bg: #fee2e2; --warm: #b45309; --warm-bg: #fef3c7; --cold: #2563eb; --cold-bg: #dbeafe;
+    --in: #ffffff; --out: #d9fdd3; --chat-bg: #efeae2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1216; --panel: #171b21; --ink: #e8eaed; --muted: #9aa3ad; --line: #2a3038;
+      --accent: #25d366; --accent-ink: #0b1410;
+      --hot: #f87171; --hot-bg: #3b1515; --warm: #fbbf24; --warm-bg: #3a2c0c; --cold: #60a5fa; --cold-bg: #10223f;
+      --in: #202c33; --out: #005c4b; --chat-bg: #0b141a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1216; --panel: #171b21; --ink: #e8eaed; --muted: #9aa3ad; --line: #2a3038;
+    --accent: #25d366; --accent-ink: #0b1410;
+    --hot: #f87171; --hot-bg: #3b1515; --warm: #fbbf24; --warm-bg: #3a2c0c; --cold: #60a5fa; --cold-bg: #10223f;
+    --in: #202c33; --out: #005c4b; --chat-bg: #0b141a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .sp { flex: 1; }
+  .muted { color: var(--muted); }
+  .btn { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  select, input { border: 1px solid var(--line); background: var(--panel); padding: 6px 10px; border-radius: 8px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .tile .n { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card h2 { font-size: 14px; margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .card h2 .sp { flex: 1; }
+  .leads { max-height: calc(100vh - 260px); overflow: auto; }
+  .lead { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .lead:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .lead.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .lead .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lead .need { grid-column: 2 / 4; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: .02em; }
+  .chip.hot { color: var(--hot); background: var(--hot-bg); }
+  .chip.warm { color: var(--warm); background: var(--warm-bg); }
+  .chip.cold { color: var(--cold); background: var(--cold-bg); }
+  .chip.paused { color: var(--muted); background: var(--bg); border: 1px solid var(--line); text-transform: none; }
+  .detail { display: flex; flex-direction: column; max-height: calc(100vh - 210px); }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: center; }
+  .chat { flex: 1; overflow: auto; padding: 14px; background: var(--chat-bg); display: flex; flex-direction: column; gap: 6px; min-height: 240px; }
+  .msg { max-width: 80%; padding: 6px 10px 4px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; box-shadow: 0 1px 0 rgba(0,0,0,.06); }
+  .msg.in { align-self: flex-start; background: var(--in); }
+  .msg.out { align-self: flex-end; background: var(--out); }
+  .msg .t { font-size: 11px; color: var(--muted); text-align: right; margin-top: 2px; }
+  .empty { padding: 32px 16px; text-align: center; color: var(--muted); }
+  .login { max-width: 360px; margin: 10vh auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; display: grid; gap: 10px; }
+  .login h1 { margin: 0 0 4px; font-size: 20px; }
+  .err { color: var(--hot); min-height: 1.2em; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<section id="login" class="login">
+  <h1>💬 BizPilot Leads</h1>
+  <div class="muted">Sign in to see your WhatsApp leads.</div>
+  <input id="email" type="email" placeholder="Email" autocomplete="username">
+  <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="signin" class="btn primary">Sign in</button>
+  <div id="loginErr" class="err"></div>
+</section>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>💬 BizPilot Leads</h1>
+    <select id="biz" aria-label="Business"></select>
+    <span class="sp"></span>
+    <span id="updated" class="muted"></span>
+    <button id="signout" class="btn">Sign out</button>
+  </header>
+  <main>
+    <div class="tiles">
+      <div class="tile"><div class="muted">Total leads</div><div class="n" id="tTotal">–</div></div>
+      <div class="tile"><div class="muted">🔥 Hot</div><div class="n" id="tHot">–</div></div>
+      <div class="tile"><div class="muted">🌤 Warm</div><div class="n" id="tWarm">–</div></div>
+      <div class="tile"><div class="muted">❄️ Cold</div><div class="n" id="tCold">–</div></div>
+      <div class="tile"><div class="muted">🙋 With a human</div><div class="n" id="tPaused">–</div></div>
+    </div>
+    <div class="layout">
+      <section class="card">
+        <h2>Leads <span class="sp"></span>
+          <select id="fScore" aria-label="Filter by score">
+            <option value="">All scores</option><option value="hot">Hot</option><option value="warm">Warm</option><option value="cold">Cold</option>
+          </select>
+          <input id="q" type="search" placeholder="Search name, need…" aria-label="Search">
+        </h2>
+        <div id="leads" class="leads"></div>
+      </section>
+      <section class="card detail" id="detail">
+        <div class="empty">Select a lead to see the conversation.</div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Public by design: the publishable key only works together with the row-level security rules in supabase/schema.sql.
+const SUPABASE_URL = 'https://mipmlyvqbxltwixleffs.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_JOAHSSLpVvIuxDhy969H5g_3p5Nz6hh';
+const POLL_MS = 5000;
+
+if (!window.supabase) {
+  document.getElementById('loginErr').textContent = 'Could not load the Supabase library. Check your internet connection and reload.';
+  throw new Error('supabase-js not loaded');
+}
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ago = iso => {
+  if (!iso) return '';
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  return new Date(iso).toLocaleDateString();
+};
+const time = iso => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const phone = w => w ? '+' + w : '';
+
+let state = { businesses: [], bizId: null, leads: [], selected: null, timer: null };
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return showLogin();
+  showApp();
+}
+
+function showLogin() {
+  clearInterval(state.timer);
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+}
+
+async function showApp() {
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  const { data, error } = await sb.from('businesses').select('id, name, industry').order('name');
+  if (error) return alert('Could not load businesses: ' + error.message);
+  state.businesses = data;
+  if (!data.length) {
+    $('leads').innerHTML = '<div class="empty">Your account is not linked to a business yet.<br>Ask the admin to add you to <code>business_members</code>.</div>';
+    return;
+  }
+  $('biz').innerHTML = data.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+  state.bizId = localStorageGet('bizId') && data.some(b => b.id === localStorageGet('bizId')) ? localStorageGet('bizId') : data[0].id;
+  $('biz').value = state.bizId;
+  await refresh();
+  clearInterval(state.timer);
+  state.timer = setInterval(refresh, POLL_MS);
+}
+
+function localStorageGet(k) { try { return localStorage.getItem('bizpilot.' + k); } catch { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem('bizpilot.' + k, v); } catch {} }
+
+async function refresh() {
+  const { data, error } = await sb.from('leads')
+    .select('id, wa_id, profile_name, name, need, budget, timeline, score, score_reason, status, bot_paused, handoff_reason, handed_off_at, updated_at, created_at')
+    .eq('business_id', state.bizId)
+    .order('updated_at', { ascending: false })
+    .limit(500);
+  if (error) { $('updated').textContent = 'Sync error'; return; }
+  state.leads = data;
+  renderTiles();
+  renderLeads();
+  if (state.selected) await renderDetail(state.selected, true);
+  $('updated').textContent = 'Live · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function renderTiles() {
+  const L = state.leads;
+  $('tTotal').textContent = L.length;
+  $('tHot').textContent = L.filter(l => l.score === 'hot').length;
+  $('tWarm').textContent = L.filter(l => l.score === 'warm').length;
+  $('tCold').textContent = L.filter(l => l.score === 'cold').length;
+  $('tPaused').textContent = L.filter(l => l.bot_paused).length;
+}
+
+function renderLeads() {
+  const f = $('fScore').value, q = $('q').value.trim().toLowerCase();
+  const rows = state.leads.filter(l => (!f || l.score === f) &&
+    (!q || [l.name, l.profile_name, l.need, l.wa_id].some(v => (v || '').toLowerCase().includes(q))));
+  if (!rows.length) {
+    $('leads').innerHTML = `<div class="empty">${state.leads.length ? 'No leads match.' : 'No leads yet. Send a WhatsApp message to the business number.'}</div>`;
+    return;
+  }
+  $('leads').innerHTML = rows.map(l => `
+    <div class="lead ${l.id === state.selected ? 'sel' : ''}" data-id="${l.id}">
+      <span class="chip ${l.score}">${l.score}</span>
+      <span class="who">${esc(l.name || l.profile_name || phone(l.wa_id))}
+        ${l.bot_paused ? '<span class="chip paused">with human</span>' : ''}</span>
+      <span class="muted">${ago(l.updated_at)}</span>
+      <span class="need">${esc(l.need || 'Need not captured yet')}${l.budget ? ' · ' + esc(l.budget) : ''}${l.timeline ? ' · ' + esc(l.timeline) : ''}</span>
+    </div>`).join('');
+}
+
+async function renderDetail(id, keepScroll) {
+  const l = state.leads.find(x => x.id === id);
+  if (!l) return;
+  const chatEl = document.querySelector('#detail .chat');
+  const atBottom = !chatEl || chatEl.scrollTop + chatEl.clientHeight >= chatEl.scrollHeight - 30;
+  const { data: msgs } = await sb.from('messages').select('direction, sender, body, created_at')
+    .eq('lead_id', id).order('created_at', { ascending: true }).limit(300);
+  $('detail').innerHTML = `
+    <h2><span class="chip ${l.score}">${l.score}</span> ${esc(l.name || l.profile_name || 'Unknown')}
+      <span class="muted">${esc(phone(l.wa_id))}</span></h2>
+    <dl class="facts">
+      <dt>Need</dt><dd>${esc(l.need || '–')}</dd>
+      <dt>Budget</dt><dd>${esc(l.budget || '–')}</dd>
+      <dt>Timeline</dt><dd>${esc(l.timeline || '–')}</dd>
+      <dt>Why ${esc(l.score)}</dt><dd>${esc(l.score_reason || '–')}</dd>
+      ${l.bot_paused ? `<dt>Handed off</dt><dd>${esc(l.handoff_reason || 'Taken over')} · ${l.handed_off_at ? time(l.handed_off_at) : ''}</dd>` : ''}
+    </dl>
+    <div class="actions">
+      ${l.bot_paused
+        ? '<button class="btn primary" data-act="resume">▶ Resume bot</button>'
+        : '<button class="btn" data-act="takeover">✋ Take over (pause bot)</button>'}
+      <label class="muted">Status
+        <select data-act="status">
+          ${['new', 'contacted', 'won', 'lost'].map(s => `<option ${s === l.status ? 'selected' : ''}>${s}</option>`).join('')}
+        </select></label>
+      <a class="btn" href="https://wa.me/${esc(l.wa_id)}" target="_blank" rel="noopener">Open in WhatsApp</a>
+    </div>
+    <div class="chat">${(msgs || []).map(m => `
+      <div class="msg ${m.direction}">${esc(m.body)}<div class="t">${m.direction === 'out' ? (m.sender === 'human' ? 'You' : 'Bot') + ' · ' : ''}${time(m.created_at)}</div></div>`).join('')
+      || '<div class="empty">No messages.</div>'}</div>`;
+  const chat = document.querySelector('#detail .chat');
+  if (!keepScroll || atBottom) chat.scrollTop = chat.scrollHeight;
+}
+
+async function updateLead(id, patch) {
+  const { error } = await sb.from('leads').update(patch).eq('id', id);
+  if (error) return alert('Update failed: ' + error.message);
+  await refresh();
+}
+
+$('leads').addEventListener('click', e => {
+  const row = e.target.closest('.lead');
+  if (!row) return;
+  state.selected = row.dataset.id;
+  renderLeads();
+  renderDetail(state.selected);
+});
+$('detail').addEventListener('click', e => {
+  const act = e.target.dataset?.act;
+  if (act === 'takeover') updateLead(state.selected, { bot_paused: true, handoff_reason: 'Taken over from dashboard', handed_off_at: new Date().toISOString() });
+  if (act === 'resume') updateLead(state.selected, { bot_paused: false, handoff_reason: null, handed_off_at: null });
+});
+$('detail').addEventListener('change', e => {
+  if (e.target.dataset?.act === 'status') updateLead(state.selected, { status: e.target.value });
+});
+$('fScore').addEventListener('change', renderLeads);
+$('q').addEventListener('input', renderLeads);
+$('biz').addEventListener('change', e => { state.bizId = e.target.value; state.selected = null; localStorageSet('bizId', state.bizId); $('detail').innerHTML = '<div class="empty">Select a lead to see the conversation.</div>'; refresh(); });
+$('signin').addEventListener('click', async () => {
+  $('loginErr').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  if (error) { $('loginErr').textContent = error.message; return; }
+  showApp();
+});
+$('password').addEventListener('keydown', e => { if (e.key === 'Enter') $('signin').click(); });
+$('signout').addEventListener('click', async () => { await sb.auth.signOut(); showLogin(); });
+
+boot().catch(err => {
+  showLogin();
+  $('loginErr').textContent = 'Could not reach the server: ' + (err?.message || err);
+});
+</script>
+</body>
+</html>
