@@ -208,6 +208,7 @@ async function showApp() {
   await refresh();
   clearInterval(state.timer);
   state.timer = setInterval(refresh, POLL_MS);
+  keepBotAwake();
 }
 
 function localStorageGet(k) { try { return localStorage.getItem('bizpilot.' + k); } catch { return null; } }
@@ -342,6 +343,17 @@ const SIM_SCRIPTS = {
   ]
 };
 const sim = { waId: null, busy: false };
+
+// The free Render instance sleeps after 15 min without traffic and takes ~4 min to wake.
+// While an owner has the dashboard open (e.g. during a demo), ping it so it stays awake.
+// Free hours are only used while someone is actually looking at the dashboard.
+let wakeTimer = null;
+function keepBotAwake() {
+  const ping = () => fetch('https://bizpilot-n8n.onrender.com/healthz', { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
+  ping();
+  clearInterval(wakeTimer);
+  wakeTimer = setInterval(ping, 4 * 60 * 1000);
+}
 
 function simNewCustomer() {
   sim.waId = '9199' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
